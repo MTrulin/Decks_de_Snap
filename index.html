@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -70,9 +70,19 @@
               <button id="btnViewVisual" class="toggle-btn active" data-view="visual">Visual</button>
               <button id="btnViewTable" class="toggle-btn" data-view="table">Lista</button>
             </div>
-            <button id="shareBtn" class="btn btn-ghost" title="Copiar link direto deste deck">🔗 Compartilhar</button>
-            <button id="copyBtn" class="btn btn-primary">Copiar lista</button>
-            <button id="downloadBtn" class="btn btn-ghost">.txt</button>
+            <div class="deck-action-btns">
+              <button id="shareBtn" class="btn btn-ghost btn-icon" title="Compartilhar link do deck" aria-label="Compartilhar link do deck">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3"></circle>
+                  <circle cx="6" cy="12" r="3"></circle>
+                  <circle cx="18" cy="19" r="3"></circle>
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                </svg>
+              </button>
+              <button id="copyBtn" class="btn btn-primary">Copiar</button>
+              <button id="downloadBtn" class="btn btn-ghost">.txt</button>
+            </div>
           </div>
         </div>
 
@@ -116,6 +126,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
