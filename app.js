@@ -87,15 +87,20 @@ function saveScryfallCache() {
 }
 
 function normalizeQueryName(cardName) {
-  if (cardName.toLowerCase() === 'wear/tear') return 'Wear // Tear';
-  return cardName;
+  const s = String(cardName || '').trim();
+  if (s.includes('/') && !s.includes('//')) {
+    return s.replace(/\s*\/\s*/g, ' // ');
+  }
+  return s;
 }
 
-function scryfallFallbackImg(cardName) {
-  return `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(normalizeQueryName(cardName))}&format=image&version=normal`;
-}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let hydrationInFlight = null;
 
 async function hydrateScryfallCards(cardNames) {
+  if (hydrationInFlight) {
+    await hydrationInFlight;
+  }
   const unique = [];
   const seen = new Set();
   for (const name of cardNames) {
@@ -107,25 +112,48 @@ async function hydrateScryfallCards(cardNames) {
   }
   if (unique.length === 0) return;
 
-  const CHUNK = 70;
-  for (let i = 0; i < unique.length; i += CHUNK) {
-    const chunk = unique.slice(i, i + CHUNK);
-    const identifiers = chunk.map((n) => ({ name: normalizeQueryName(n) }));
-    try {
-      const resp = await fetch('https://api.scryfall.com/cards/collection', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifiers })
-      });
-      if (!resp.ok) continue;
-      const body = await resp.json();
+  hydrationInFlight = (async () => {
+    const CHUNK = 70;
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      if (i > 0) await sleep(180);
+      const chunk = unique.slice(i, i + CHUNK);
+      const identifiers = chunk.map((n) => ({ name: normalizeQueryName(n) }));
+
+      let body = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) await sleep(700);
+        try {
+          const resp = await fetch('https://api.scryfall.com/cards/collection', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifiers })
+          });
+          if (resp.ok) {
+            body = await resp.json();
+            break;
+          }
+        } catch {
+          // retry once
+        }
+      }
+      if (!body) continue;
+
       const now = Date.now();
       for (const obj of body.data || []) {
         const entry = buildCardEntry(obj, now);
         registerEntryKeys(entry, obj);
       }
+      // Also map normalized original names (e.g. "Rise/Fall" -> "Rise // Fall")
+      for (const orig of chunk) {
+        const origKey = orig.toLowerCase();
+        if (!scryfallCache[origKey]) {
+          const normKey = normalizeQueryName(orig).toLowerCase();
+          if (scryfallCache[normKey]) scryfallCache[origKey] = scryfallCache[normKey];
+        }
+      }
       for (const nf of body.not_found || []) {
         if (!nf || !nf.name) continue;
+        await sleep(140);
         try {
           const r2 = await fetch(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(nf.name)}`);
           if (r2.ok) {
@@ -138,11 +166,15 @@ async function hydrateScryfallCards(cardNames) {
           // ignore individual fuzzy failure
         }
       }
-    } catch {
-      // fallback image URL still works
     }
+    saveScryfallCache();
+  })();
+
+  try {
+    await hydrationInFlight;
+  } finally {
+    hydrationInFlight = null;
   }
-  saveScryfallCache();
 }
 
 function buildCardEntry(obj, ts) {
@@ -177,8 +209,8 @@ function registerEntryKeys(entry, obj) {
   if (!obj || !obj.name) return;
   const full = obj.name.toLowerCase();
   scryfallCache[full] = entry;
-  if (full === 'wear // tear') scryfallCache['wear/tear'] = entry;
   if (full.includes(' // ')) {
+    scryfallCache[full.replace(/\s*\/\/\s*/g, '/')] = entry;
     scryfallCache[full.split(' // ')[0].trim()] = entry;
   }
   if (Array.isArray(obj.card_faces) && obj.card_faces[0] && obj.card_faces[0].name) {
@@ -187,11 +219,12 @@ function registerEntryKeys(entry, obj) {
 }
 
 function getCardMeta(cardName) {
-  const hit = scryfallCache[cardName.toLowerCase()];
+  const key = cardName.toLowerCase();
+  const hit = scryfallCache[key] || scryfallCache[normalizeQueryName(cardName).toLowerCase()];
   if (hit && hit.faces && hit.faces.length > 0) return hit;
   return {
     name: cardName,
-    faces: [scryfallFallbackImg(cardName)],
+    faces: [],
     mana_cost: '',
     type_line: '',
     cmc: 0,
@@ -326,16 +359,16 @@ async function selectDeck(deckId) {
   `;
 
   renderStatsAndCurve(deck);
-  renderDeckBody(deck);
 
-  // Hydrate Scryfall metadata for crisp images + mana symbols + DFC faces
+  // Hidrata metadados/URLs CDN da Scryfall ANTES de renderizar imagens para evitar rate-limit (HTTP 429)
   const names = [...deck.main, ...deck.side].map((c) => c.card);
-  const hadMissing = names.some((n) => !scryfallCache[n.toLowerCase()]);
+  const hadMissing = names.some((n) => !getCardMeta(n).faces.length);
   if (hadMissing) {
+    renderDeckBody(deck); // mostra skeletons limpos sem disparar /cards/named
     await hydrateScryfallCards(names);
-    if (selectedDeckId === deck.id) {
-      renderDeckBody(deck);
-    }
+  }
+  if (selectedDeckId === deck.id) {
+    renderDeckBody(deck);
   }
 }
 
@@ -449,11 +482,14 @@ function renderDeckBody(deck) {
 
 function renderCardTileHtml(c) {
   const meta = getCardMeta(c.card);
-  const imgUrl = meta.faces[0];
+  const imgUrl = meta.faces[0] || '';
   const isDfc = meta.faces.length > 1;
+  const inner = imgUrl
+    ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(c.card)}" loading="lazy" />`
+    : `<div class="card-tile-placeholder"><span>${escapeHtml(c.card)}</span></div>`;
   return `
     <div class="card-tile" data-card="${escapeHtml(c.card)}" title="${escapeHtml(c.qty + 'x ' + c.card)}">
-      <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(c.card)}" loading="lazy" />
+      ${inner}
       <span class="qty-badge">${c.qty}x</span>
       ${isDfc ? '<span class="dfc-badge">↻ DFC</span>' : ''}
     </div>
@@ -501,6 +537,7 @@ function bindCardInteractions() {
 function showHoverPreview(cardName, ev) {
   if (window.innerWidth <= 900) return;
   const meta = getCardMeta(cardName);
+  if (!meta.faces[0]) return;
   hoverPreviewImg.src = meta.faces[0];
   hoverPreview.classList.remove('hidden');
   positionHoverPreview(ev);
@@ -529,7 +566,13 @@ function openCardModal(cardName) {
 
 function updateModalUi() {
   if (!modalCardData) return;
-  modalImg.src = modalCardData.faces[modalFaceIdx] || modalCardData.faces[0];
+  if (modalCardData.faces[modalFaceIdx] || modalCardData.faces[0]) {
+    modalImg.src = modalCardData.faces[modalFaceIdx] || modalCardData.faces[0];
+    modalImg.classList.remove('hidden');
+  } else {
+    modalImg.removeAttribute('src');
+    modalImg.classList.add('hidden');
+  }
   modalTitle.textContent = modalCardData.name;
   modalMeta.textContent = modalCardData.type_line || '';
   modalScryfallLink.href = modalCardData.uri || 'https://scryfall.com';
@@ -595,8 +638,16 @@ async function loadDecks() {
 
     applyFilters();
     if (selectedDeckId && filteredDecks.some((d) => d.id === selectedDeckId)) {
-      selectDeck(selectedDeckId);
+      await selectDeck(selectedDeckId);
     }
+
+    // Pré-hidrata todas as cartas únicas dos demais decks em lote (apenas 1-2 chamadas /cards/collection)
+    const allCardNames = [];
+    for (const dk of allDecks) {
+      for (const c of dk.main) allCardNames.push(c.card);
+      for (const c of dk.side) allCardNames.push(c.card);
+    }
+    hydrateScryfallCards(allCardNames);
   } catch (err) {
     loadingState.classList.add('hidden');
     syncBadge.textContent = 'Erro ao carregar';
