@@ -66,6 +66,7 @@ const visualContainer = document.getElementById('visualContainer');
 const tableContainer = document.getElementById('tableContainer');
 const btnViewVisual = document.getElementById('btnViewVisual');
 const btnViewTable = document.getElementById('btnViewTable');
+const shareBtn = document.getElementById('shareBtn');
 const copyBtn = document.getElementById('copyBtn');
 const downloadBtn = document.getElementById('downloadBtn');
 const hoverPreview = document.getElementById('hoverPreview');
@@ -248,9 +249,14 @@ function getCardMeta(cardName) {
   };
 }
 
+function manaSymbolSvgUrl(sym) {
+  const code = String(sym || '').replace(/\//g, '').toUpperCase();
+  return `https://svgs.scryfall.io/card-symbols/${encodeURIComponent(code)}.svg`;
+}
+
 function renderPipsHtml(colors) {
   return (colors || ['U'])
-    .map((c) => `<span class="pip pip-${c}" title="${c}">${c}</span>`)
+    .map((c) => `<img class="mana-svg-pip" src="${manaSymbolSvgUrl(c)}" alt="${escapeHtml(c)}" title="${escapeHtml(c)}" />`)
     .join('');
 }
 
@@ -261,8 +267,7 @@ function renderManaCostHtml(manaCost) {
   return `<span class="mana-cost">${tokens
     .map((t) => {
       const sym = t.slice(1, -1);
-      const cls = ['W', 'U', 'B', 'R', 'G'].includes(sym) ? sym : '';
-      return `<span class="mana-sym ${cls}">${escapeHtml(sym)}</span>`;
+      return `<img class="mana-svg-cost" src="${manaSymbolSvgUrl(sym)}" alt="{${escapeHtml(sym)}}" />`;
     })
     .join('')}</span>`;
 }
@@ -409,14 +414,12 @@ async function selectDeck(deckId, opts = {}) {
 
 function renderStatsAndCurve(deck) {
   const mainCount = sumQty(deck.main);
-  const sideCount = sumQty(deck.side);
   const byCat = {};
   for (const c of deck.main) {
     byCat[c.cat] = (byCat[c.cat] || 0) + Number(c.qty || 0);
   }
   const chips = [
-    `<span class="stat-chip"><strong>${mainCount}</strong> Main</span>`,
-    `<span class="stat-chip"><strong>${sideCount}</strong> Side</span>`
+    `<span class="stat-chip"><strong>${mainCount}</strong> Main</span>`
   ];
   [0, 1, 2, 3, 4, 5, 6].forEach((cat) => {
     if (byCat[cat]) {
@@ -780,15 +783,62 @@ eventFilters.querySelectorAll('.chip').forEach((chip) => {
   });
 });
 
+function fallbackCopyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+async function copyTextSafe(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  return fallbackCopyText(text);
+}
+
+if (shareBtn) {
+  shareBtn.addEventListener('click', async () => {
+    const deck = allDecks.find((d) => d.id === selectedDeckId);
+    if (!deck) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}#${deck.id}`;
+    const title = `${deck.archetype} — ${deck.player} (${deck.date_br})`;
+
+    if (navigator.share && isMobileViewport()) {
+      try {
+        await navigator.share({ title, text: `${deck.archetype} (${deck.event} · ${deck.date_br})`, url: shareUrl });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    const copied = await copyTextSafe(shareUrl);
+    showToast(copied ? 'Link do deck copiado!' : shareUrl);
+  });
+}
+
 copyBtn.addEventListener('click', async () => {
   const deck = allDecks.find((d) => d.id === selectedDeckId);
   if (!deck) return;
-  try {
-    await navigator.clipboard.writeText(deckToPlainText(deck));
-    showToast('Lista copiada!');
-  } catch {
-    showToast('Não foi possível copiar automaticamente.');
-  }
+  const copied = await copyTextSafe(deckToPlainText(deck));
+  showToast(copied ? 'Lista copiada!' : 'Não foi possível copiar automaticamente.');
 });
 
 downloadBtn.addEventListener('click', () => {
