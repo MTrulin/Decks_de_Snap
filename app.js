@@ -37,7 +37,7 @@ function safeSetStorage(key, val) {
 let allDecks = [];
 let filteredDecks = [];
 let selectedDeckId = null;
-let currentView = isMobileViewport() ? 'table' : (safeGetStorage('snap_view_mode') || 'visual');
+let currentView = 'table';
 let activeEventFilter = 'all';
 let searchTerm = '';
 let scryfallCache = loadScryfallCache();
@@ -872,13 +872,11 @@ async function loadDecks() {
 // Event Listeners
 btnViewVisual.addEventListener('click', () => {
   currentView = 'visual';
-  if (!isMobileViewport()) safeSetStorage('snap_view_mode', 'visual');
   syncViewToggleUi();
 });
 
 btnViewTable.addEventListener('click', () => {
   currentView = 'table';
-  if (!isMobileViewport()) safeSetStorage('snap_view_mode', 'table');
   syncViewToggleUi();
 });
 
