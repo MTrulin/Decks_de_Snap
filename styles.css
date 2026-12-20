@@ -22,6 +22,8 @@
 
 html, body {
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -264,6 +266,10 @@ html, body {
 .deck-item-arch {
   font-size: 13.5px;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -364,6 +370,18 @@ html, body {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+.mobile-back-bar {
+  display: none;
+  margin-bottom: 12px;
+}
+
+.mobile-back-btn {
+  padding: 7px 12px;
+  font-size: 13px;
+  border-color: var(--border-strong);
+  background: var(--bg-elev);
 }
 
 /* Deck Header */
@@ -657,10 +675,10 @@ html, body {
 
 .table-row {
   display: grid;
-  grid-template-columns: 30px 1fr auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
+  padding: 8px 14px;
   border-bottom: 1px solid rgba(36, 50, 73, 0.55);
   font-size: 13.5px;
   cursor: pointer;
@@ -831,44 +849,167 @@ html, body {
   box-shadow: var(--shadow);
 }
 
-/* Mobile Responsive */
+/* Mobile Responsive (vertical only, zero horizontal scroll) */
 @media (max-width: 900px) {
-  .layout {
-    grid-template-columns: 1fr;
+  .topbar-inner {
+    padding: 10px 14px;
+    gap: 8px;
   }
 
+  .brand h1 {
+    font-size: 16px;
+  }
+
+  .brand-sub {
+    font-size: 11px;
+  }
+
+  .topbar-meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pill {
+    font-size: 11px;
+    padding: 4px 9px;
+  }
+
+  .layout {
+    grid-template-columns: 1fr;
+    display: block;
+    min-height: auto;
+  }
+
+  /* Tela 1 (Mobile): Lista vertical de decks em tela cheia */
   .sidebar {
     position: static;
     height: auto;
     border-right: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: none;
+    background: var(--bg);
+  }
+
+  .sidebar-controls {
+    padding: 12px 14px;
+    background: var(--bg-elev);
+  }
+
+  .sidebar-count {
+    padding: 8px 14px;
+    background: var(--bg);
   }
 
   .deck-list {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 10px 12px;
+    flex-direction: column;
+    overflow: visible;
+    padding: 10px 12px 28px;
     gap: 8px;
   }
 
   .deck-item {
-    min-width: 225px;
-    flex-shrink: 0;
-    background: var(--bg-card);
-    border-color: var(--border);
+    width: 100%;
+    min-width: 0;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 12px 14px;
+    gap: 7px;
+  }
+
+  .deck-item-arch {
+    font-size: 15px;
+  }
+
+  .deck-item-date {
+    font-size: 12px;
+  }
+
+  .deck-item-bottom {
+    font-size: 12.5px;
+  }
+
+  /* Alternância Tela 1 (Lista de decks) <-> Tela 2 (Deck selecionado) no mobile */
+  .layout:not(.mobile-deck-open) .content {
+    display: none;
+  }
+
+  .layout.mobile-deck-open .sidebar {
+    display: none;
+  }
+
+  .layout.mobile-deck-open .content {
+    display: block;
+  }
+
+  .mobile-back-bar {
+    display: flex;
+    align-items: center;
   }
 
   .content {
-    padding: 16px 14px 40px;
+    padding: 12px 12px 36px;
+    width: 100%;
+    overflow-x: hidden;
+  }
+
+  .deck-header {
+    gap: 12px;
+    padding-bottom: 12px;
+  }
+
+  .deck-title-row h2 {
+    font-size: 20px;
+  }
+
+  .deck-subtitle {
+    font-size: 12.5px;
+  }
+
+  .deck-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .stats-bar {
+    margin-top: 12px;
+    margin-bottom: 14px;
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .curve-wrap {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .table-columns {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .table-group {
+    margin-bottom: 12px;
+  }
+
+  .table-row {
+    padding: 9px 12px;
+    font-size: 14px;
   }
 
   .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .hover-preview {
     display: none !important;
+  }
+
+  .modal {
+    padding: 14px;
+  }
+
+  .modal-box {
+    padding: 16px;
   }
 }
