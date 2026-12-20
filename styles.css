@@ -323,31 +323,26 @@ button, a, .deck-item, .table-row, .card-tile {
   border: 1px solid rgba(56, 189, 248, 0.3);
 }
 
-/* Mana Pips */
+/* Mana Pips (Official Scryfall SVGs) */
 .mana-pips {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  flex-shrink: 0;
 }
 
-.pip {
+.mana-svg-pip {
   width: 16px;
   height: 16px;
+  display: block;
   border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1;
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
-.pip-W { background: #f8f4d8; color: #3b3522; }
-.pip-U { background: #38bdf8; color: #082f49; }
-.pip-B { background: #475569; color: #f8fafc; border: 1px solid #64748b; }
-.pip-R { background: #f87171; color: #450a0a; }
-.pip-G { background: #4ade80; color: #052e16; }
-.pip-C { background: #cbd5e1; color: #1e293b; }
+.deck-title-row .mana-svg-pip {
+  width: 20px;
+  height: 20px;
+}
 
 /* Content */
 .content {
@@ -716,26 +711,16 @@ button, a, .deck-item, .table-row, .card-tile {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
 }
 
-.mana-sym {
-  min-width: 17px;
-  height: 17px;
-  padding: 0 3px;
-  border-radius: 999px;
-  display: inline-grid;
-  place-items: center;
-  font-size: 10px;
-  font-weight: 800;
-  background: #cbd5e1;
-  color: #0f172a;
+.mana-svg-cost {
+  width: 16px;
+  height: 16px;
+  display: block;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
-
-.mana-sym.W { background: #f8f4d8; color: #3b3522; }
-.mana-sym.U { background: #38bdf8; color: #082f49; }
-.mana-sym.B { background: #475569; color: #f8fafc; }
-.mana-sym.R { background: #f87171; color: #450a0a; }
-.mana-sym.G { background: #4ade80; color: #052e16; }
 
 /* Floating Hover Preview (Desktop) */
 .hover-preview {
