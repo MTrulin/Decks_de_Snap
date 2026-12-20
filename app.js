@@ -17,10 +17,26 @@ const SCRYFALL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const isMobileViewport = () => window.innerWidth <= 900;
 
+function safeGetStorage(key) {
+  try {
+    return window.localStorage ? window.localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key, val) {
+  try {
+    if (window.localStorage) window.localStorage.setItem(key, val);
+  } catch {
+    // ignore iOS Private Mode / WebView storage restrictions
+  }
+}
+
 let allDecks = [];
 let filteredDecks = [];
 let selectedDeckId = null;
-let currentView = isMobileViewport() ? 'table' : (localStorage.getItem('snap_view_mode') || 'visual');
+let currentView = isMobileViewport() ? 'table' : (safeGetStorage('snap_view_mode') || 'visual');
 let activeEventFilter = 'all';
 let searchTerm = '';
 let scryfallCache = loadScryfallCache();
@@ -66,7 +82,7 @@ const toastEl = document.getElementById('toast');
 
 function loadScryfallCache() {
   try {
-    const raw = localStorage.getItem(SCRYFALL_CACHE_KEY);
+    const raw = safeGetStorage(SCRYFALL_CACHE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     const now = Date.now();
@@ -83,11 +99,7 @@ function loadScryfallCache() {
 }
 
 function saveScryfallCache() {
-  try {
-    localStorage.setItem(SCRYFALL_CACHE_KEY, JSON.stringify(scryfallCache));
-  } catch {
-    // ignore quota errors
-  }
+  safeSetStorage(SCRYFALL_CACHE_KEY, JSON.stringify(scryfallCache));
 }
 
 function normalizeQueryName(cardName) {
@@ -628,6 +640,50 @@ function deckToPlainText(deck) {
   return lines.join('\n');
 }
 
+function fetchDecksJsonp(baseUrl) {
+  return new Promise((resolve, reject) => {
+    const cbName = '__snapDecksCb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+    const script = document.createElement('script');
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Timeout JSONP'));
+    }, 20000);
+
+    function cleanup() {
+      clearTimeout(timer);
+      delete window[cbName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+
+    window[cbName] = (data) => {
+      cleanup();
+      resolve(data);
+    };
+    script.onerror = () => {
+      cleanup();
+      reject(new Error('Falha ao carregar script JSONP'));
+    };
+    script.src = `${baseUrl}&callback=${encodeURIComponent(cbName)}&_t=${Date.now()}`;
+    document.head.appendChild(script);
+  });
+}
+
+async function fetchDecksPayload() {
+  // 1) Tenta fetch simples (sem headers extras nem cache: no-store que quebram no iOS Safari)
+  try {
+    const resp = await fetch(`${SNAP_API_URL}&_t=${Date.now()}`, {
+      redirect: 'follow',
+      credentials: 'omit'
+    });
+    if (resp.ok) {
+      return await resp.json();
+    }
+  } catch {
+    // fallback para JSONP (contorna bloqueio de redirect cross-site / ITP no iOS Safari)
+  }
+  return await fetchDecksJsonp(SNAP_API_URL);
+}
+
 async function loadDecks() {
   loadingState.classList.remove('hidden');
   errorState.classList.add('hidden');
@@ -636,9 +692,7 @@ async function loadDecks() {
   deckCountLine.textContent = 'Carregando decks...';
 
   try {
-    const resp = await fetch(SNAP_API_URL, { cache: 'no-store' });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const payload = await resp.json();
+    const payload = await fetchDecksPayload();
     allDecks = Array.isArray(payload.decks) ? payload.decks : [];
 
     syncBadge.textContent = payload.updated_at
@@ -688,13 +742,13 @@ async function loadDecks() {
 // Event Listeners
 btnViewVisual.addEventListener('click', () => {
   currentView = 'visual';
-  if (!isMobileViewport()) localStorage.setItem('snap_view_mode', 'visual');
+  if (!isMobileViewport()) safeSetStorage('snap_view_mode', 'visual');
   syncViewToggleUi();
 });
 
 btnViewTable.addEventListener('click', () => {
   currentView = 'table';
-  if (!isMobileViewport()) localStorage.setItem('snap_view_mode', 'table');
+  if (!isMobileViewport()) safeSetStorage('snap_view_mode', 'table');
   syncViewToggleUi();
 });
 
