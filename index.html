@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Decks de Snap — MTGO Modern</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">⚡</div>
+        <div>
+          <h1>Decks de Snap</h1>
+          <p class="brand-sub">MTGO Modern · 2+ Snapcaster Mage · últimos 30 dias</p>
+        </div>
+      </div>
+
+      <div class="topbar-meta">
+        <span id="syncBadge" class="pill pill-muted">Carregando...</span>
+        <button id="refreshBtn" class="btn btn-ghost" title="Atualizar lista">↻ Atualizar</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-controls">
+        <input id="searchInput" type="search" placeholder="Filtrar piloto, arquétipo ou carta..." autocomplete="off" />
+        <div class="filter-row" id="eventFilters">
+          <button class="chip active" data-filter="all">Todos</button>
+          <button class="chip" data-filter="challenge">Challenge</button>
+          <button class="chip" data-filter="league">League 5-0</button>
+        </div>
+      </div>
+      <div id="deckCountLine" class="sidebar-count"></div>
+      <div id="deckList" class="deck-list" role="listbox" aria-label="Decks encontrados"></div>
+    </aside>
+
+    <section class="content" id="deckContent">
+      <div id="loadingState" class="state-box">
+        <div class="spinner"></div>
+        <p>Buscando decks atualizados do MTGO...</p>
+      </div>
+
+      <div id="errorState" class="state-box hidden">
+        <p id="errorMsg">Não foi possível carregar os decks.</p>
+        <button id="retryBtn" class="btn btn-primary">Tentar novamente</button>
+      </div>
+
+      <div id="deckView" class="hidden">
+        <div class="deck-header">
+          <div class="deck-header-left">
+            <div class="deck-title-row">
+              <div id="deckPips" class="mana-pips"></div>
+              <h2 id="deckTitle">—</h2>
+            </div>
+            <div class="deck-subtitle" id="deckSubtitle">—</div>
+          </div>
+
+          <div class="deck-header-actions">
+            <div class="view-toggle" role="group" aria-label="Modo de visualização">
+              <button id="btnViewVisual" class="toggle-btn active" data-view="visual">Visual</button>
+              <button id="btnViewTable" class="toggle-btn" data-view="table">Lista</button>
+            </div>
+            <button id="copyBtn" class="btn btn-primary">Copiar lista</button>
+            <button id="downloadBtn" class="btn btn-ghost">.txt</button>
+          </div>
+        </div>
+
+        <div class="stats-bar">
+          <div class="stat-chips" id="deckStats"></div>
+          <div class="curve-wrap">
+            <span class="curve-label">Curva (Main)</span>
+            <div id="manaCurve" class="mana-curve"></div>
+          </div>
+        </div>
+
+        <div id="visualContainer" class="visual-container"></div>
+        <div id="tableContainer" class="table-container hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Preview flutuante no desktop (Modo Lista) -->
+  <div id="hoverPreview" class="hover-preview hidden" aria-hidden="true">
+    <img id="hoverPreviewImg" alt="" />
+  </div>
+
+  <!-- Modal de zoom / flip da carta -->
+  <div id="cardModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-box">
+      <button class="modal-close" id="modalClose" aria-label="Fechar">✕</button>
+      <div class="modal-card-wrap">
+        <img id="modalImg" alt="" />
+      </div>
+      <div class="modal-info">
+        <h3 id="modalTitle"></h3>
+        <div id="modalMeta" class="modal-meta"></div>
+        <div class="modal-actions">
+          <button id="modalFlipBtn" class="btn btn-primary hidden">↻ Virar carta</button>
+          <a id="modalScryfallLink" class="btn btn-ghost" target="_blank" rel="noopener noreferrer">Abrir na Scryfall ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
