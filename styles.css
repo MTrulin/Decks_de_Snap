@@ -423,7 +423,18 @@ button, a, .deck-item, .table-row, .card-tile {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.deck-action-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-icon {
+  padding: 7px 9px;
+  justify-content: center;
 }
 
 .view-toggle {
@@ -959,6 +970,22 @@ button, a, .deck-item, .table-row, .card-tile {
   .deck-header-actions {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .deck-header-actions .toggle-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .deck-header-actions .btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .deck-header-actions .btn-icon {
+    padding: 6px 8px;
   }
 
   .stats-bar {
