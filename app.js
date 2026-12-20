@@ -12,7 +12,7 @@ const CATEGORY_LABELS = [
   'Outros'
 ];
 
-const SCRYFALL_CACHE_KEY = 'snap_scryfall_cache_v2';
+const SCRYFALL_CACHE_KEY = 'snap_scryfall_cache_v3';
 const SCRYFALL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const BASIC_LAND_NAMES = new Set(['plains', 'island', 'swamp', 'mountain', 'forest']);
 
@@ -147,15 +147,15 @@ async function hydrateScryfallCards(cardNames) {
       }
     }
 
-    // 2) Demais cartas -> versão mais antiga (arte original) via /cards/search order=released&dir=asc&unique=cards
-    const SEARCH_CHUNK = 18;
+    // 2) Demais cartas -> versão mais antiga (arte original) via Scryfall is:firstprinting + unique=prints
+    const SEARCH_CHUNK = 16;
     const stillMissing = [];
     for (let i = 0; i < uniqueOthers.length; i += SEARCH_CHUNK) {
       if (i > 0 || uniqueBasics.length > 0) await sleep(150);
       const chunk = uniqueOthers.slice(i, i + SEARCH_CHUNK);
       const orClause = chunk.map((n) => `!"${normalizeQueryName(n).replace(/"/g, '')}"`).join(' OR ');
-      const q = `(${orClause}) -is:oversized -border:gold`;
-      const url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=cards&order=released&dir=asc`;
+      const q = `(${orClause}) is:firstprinting -is:oversized -border:gold -is:promo -is:etched -is:borderless -is:extendedart -frame:showcase`;
+      const url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=prints&order=released&dir=asc`;
 
       let dataList = null;
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -174,6 +174,9 @@ async function hydrateScryfallCards(cardNames) {
 
       if (dataList) {
         for (const obj of dataList) {
+          // Mantém sempre a PRIMEIRA (mais antiga / frame regular) impressão encontrada para cada carta
+          const primaryKey = String(obj.name || '').toLowerCase();
+          if (primaryKey && scryfallCache[primaryKey]) continue;
           const entry = buildCardEntry(obj, now);
           registerEntryKeys(entry, obj);
         }
@@ -191,13 +194,49 @@ async function hydrateScryfallCards(cardNames) {
       }
     }
 
-    // 3) Fallback /cards/collection + fuzzy para qualquer carta não encontrada na busca acima
+    // 2b) Segunda passada is:firstprinting sem excluir borderless/showcase (para cartas que só saíram assim)
+    const fallbackCollection = [];
     if (stillMissing.length > 0) {
+      for (let i = 0; i < stillMissing.length; i += SEARCH_CHUNK) {
+        await sleep(150);
+        const chunk = stillMissing.slice(i, i + SEARCH_CHUNK);
+        const orClause = chunk.map((n) => `!"${normalizeQueryName(n).replace(/"/g, '')}"`).join(' OR ');
+        const q = `(${orClause}) is:firstprinting -is:oversized -border:gold`;
+        const url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=prints&order=released&dir=asc`;
+        try {
+          const resp = await fetch(url);
+          if (resp.ok) {
+            const body = await resp.json();
+            for (const obj of body.data || []) {
+              const primaryKey = String(obj.name || '').toLowerCase();
+              if (primaryKey && scryfallCache[primaryKey]) continue;
+              const entry = buildCardEntry(obj, now);
+              registerEntryKeys(entry, obj);
+            }
+          }
+        } catch {
+          // fallback below
+        }
+        for (const orig of chunk) {
+          const origKey = orig.toLowerCase();
+          const normKey = normalizeQueryName(orig).toLowerCase();
+          if (!scryfallCache[origKey] && scryfallCache[normKey]) {
+            scryfallCache[origKey] = scryfallCache[normKey];
+          }
+          if (!scryfallCache[origKey]) {
+            fallbackCollection.push(orig);
+          }
+        }
+      }
+    }
+
+    // 3) Fallback /cards/collection + fuzzy para qualquer carta restante
+    if (fallbackCollection.length > 0) {
       await sleep(150);
       const CHUNK = 70;
-      for (let i = 0; i < stillMissing.length; i += CHUNK) {
+      for (let i = 0; i < fallbackCollection.length; i += CHUNK) {
         if (i > 0) await sleep(180);
-        const chunk = stillMissing.slice(i, i + CHUNK);
+        const chunk = fallbackCollection.slice(i, i + CHUNK);
         const identifiers = chunk.map((n) => ({ name: normalizeQueryName(n) }));
         const body = await fetchScryfallCollectionWithRetry(identifiers);
         if (!body) continue;
