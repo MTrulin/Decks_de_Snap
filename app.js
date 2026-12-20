@@ -12,8 +12,9 @@ const CATEGORY_LABELS = [
   'Outros'
 ];
 
-const SCRYFALL_CACHE_KEY = 'snap_scryfall_cache_v1';
+const SCRYFALL_CACHE_KEY = 'snap_scryfall_cache_v2';
 const SCRYFALL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const BASIC_LAND_NAMES = new Set(['plains', 'island', 'swamp', 'mountain', 'forest']);
 
 const isMobileViewport = () => window.innerWidth <= 900;
 
@@ -118,72 +119,118 @@ async function hydrateScryfallCards(cardNames) {
   if (hydrationInFlight) {
     await hydrationInFlight;
   }
-  const unique = [];
+  const uniqueBasics = [];
+  const uniqueOthers = [];
   const seen = new Set();
   for (const name of cardNames) {
     const key = name.toLowerCase();
     if (!seen.has(key) && !scryfallCache[key]) {
       seen.add(key);
-      unique.push(name);
+      if (BASIC_LAND_NAMES.has(key)) uniqueBasics.push(name);
+      else uniqueOthers.push(name);
     }
   }
-  if (unique.length === 0) return;
+  if (uniqueBasics.length === 0 && uniqueOthers.length === 0) return;
 
   hydrationInFlight = (async () => {
-    const CHUNK = 70;
-    for (let i = 0; i < unique.length; i += CHUNK) {
-      if (i > 0) await sleep(180);
-      const chunk = unique.slice(i, i + CHUNK);
-      const identifiers = chunk.map((n) => ({ name: normalizeQueryName(n) }));
+    const now = Date.now();
 
-      let body = null;
+    // 1) Terrenos básicos -> sempre arte de Unstable (set: ust)
+    if (uniqueBasics.length > 0) {
+      const basicIds = uniqueBasics.map((n) => ({ name: n, set: 'ust' }));
+      const body = await fetchScryfallCollectionWithRetry(basicIds);
+      if (body) {
+        for (const obj of body.data || []) {
+          const entry = buildCardEntry(obj, now);
+          registerEntryKeys(entry, obj);
+        }
+      }
+    }
+
+    // 2) Demais cartas -> versão mais antiga (arte original) via /cards/search order=released&dir=asc&unique=cards
+    const SEARCH_CHUNK = 18;
+    const stillMissing = [];
+    for (let i = 0; i < uniqueOthers.length; i += SEARCH_CHUNK) {
+      if (i > 0 || uniqueBasics.length > 0) await sleep(150);
+      const chunk = uniqueOthers.slice(i, i + SEARCH_CHUNK);
+      const orClause = chunk.map((n) => `!"${normalizeQueryName(n).replace(/"/g, '')}"`).join(' OR ');
+      const q = `(${orClause}) -is:oversized -border:gold`;
+      const url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=cards&order=released&dir=asc`;
+
+      let dataList = null;
       for (let attempt = 0; attempt < 2; attempt++) {
-        if (attempt > 0) await sleep(700);
+        if (attempt > 0) await sleep(650);
         try {
-          const resp = await fetch('https://api.scryfall.com/cards/collection', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identifiers })
-          });
+          const resp = await fetch(url);
           if (resp.ok) {
-            body = await resp.json();
+            const body = await resp.json();
+            dataList = body.data || [];
             break;
           }
         } catch {
           // retry once
         }
       }
-      if (!body) continue;
 
-      const now = Date.now();
-      for (const obj of body.data || []) {
-        const entry = buildCardEntry(obj, now);
-        registerEntryKeys(entry, obj);
-      }
-      // Also map normalized original names (e.g. "Rise/Fall" -> "Rise // Fall")
-      for (const orig of chunk) {
-        const origKey = orig.toLowerCase();
-        if (!scryfallCache[origKey]) {
-          const normKey = normalizeQueryName(orig).toLowerCase();
-          if (scryfallCache[normKey]) scryfallCache[origKey] = scryfallCache[normKey];
+      if (dataList) {
+        for (const obj of dataList) {
+          const entry = buildCardEntry(obj, now);
+          registerEntryKeys(entry, obj);
         }
       }
-      for (const nf of body.not_found || []) {
-        if (!nf || !nf.name) continue;
-        await sleep(140);
-        try {
-          const r2 = await fetch(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(nf.name)}`);
-          if (r2.ok) {
-            const obj2 = await r2.json();
-            const entry2 = buildCardEntry(obj2, now);
-            registerEntryKeys(entry2, obj2);
-            scryfallCache[nf.name.toLowerCase()] = entry2;
-          }
-        } catch {
-          // ignore individual fuzzy failure
+
+      for (const orig of chunk) {
+        const origKey = orig.toLowerCase();
+        const normKey = normalizeQueryName(orig).toLowerCase();
+        if (!scryfallCache[origKey] && scryfallCache[normKey]) {
+          scryfallCache[origKey] = scryfallCache[normKey];
+        }
+        if (!scryfallCache[origKey]) {
+          stillMissing.push(orig);
         }
       }
     }
+
+    // 3) Fallback /cards/collection + fuzzy para qualquer carta não encontrada na busca acima
+    if (stillMissing.length > 0) {
+      await sleep(150);
+      const CHUNK = 70;
+      for (let i = 0; i < stillMissing.length; i += CHUNK) {
+        if (i > 0) await sleep(180);
+        const chunk = stillMissing.slice(i, i + CHUNK);
+        const identifiers = chunk.map((n) => ({ name: normalizeQueryName(n) }));
+        const body = await fetchScryfallCollectionWithRetry(identifiers);
+        if (!body) continue;
+
+        for (const obj of body.data || []) {
+          const entry = buildCardEntry(obj, now);
+          registerEntryKeys(entry, obj);
+        }
+        for (const orig of chunk) {
+          const origKey = orig.toLowerCase();
+          const normKey = normalizeQueryName(orig).toLowerCase();
+          if (!scryfallCache[origKey] && scryfallCache[normKey]) {
+            scryfallCache[origKey] = scryfallCache[normKey];
+          }
+        }
+        for (const nf of body.not_found || []) {
+          if (!nf || !nf.name) continue;
+          await sleep(140);
+          try {
+            const r2 = await fetch(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(nf.name)}`);
+            if (r2.ok) {
+              const obj2 = await r2.json();
+              const entry2 = buildCardEntry(obj2, now);
+              registerEntryKeys(entry2, obj2);
+              scryfallCache[nf.name.toLowerCase()] = entry2;
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+
     saveScryfallCache();
   })();
 
@@ -192,6 +239,23 @@ async function hydrateScryfallCards(cardNames) {
   } finally {
     hydrationInFlight = null;
   }
+}
+
+async function fetchScryfallCollectionWithRetry(identifiers) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await sleep(700);
+    try {
+      const resp = await fetch('https://api.scryfall.com/cards/collection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifiers })
+      });
+      if (resp.ok) return await resp.json();
+    } catch {
+      // retry once
+    }
+  }
+  return null;
 }
 
 function buildCardEntry(obj, ts) {
