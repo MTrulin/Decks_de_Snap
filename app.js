@@ -61,6 +61,7 @@ const deckView = document.getElementById('deckView');
 const deckPips = document.getElementById('deckPips');
 const deckTitle = document.getElementById('deckTitle');
 const deckSubtitle = document.getElementById('deckSubtitle');
+const deckResultRow = document.getElementById('deckResultRow');
 const deckStats = document.getElementById('deckStats');
 const manaCurve = document.getElementById('manaCurve');
 const visualContainer = document.getElementById('visualContainer');
@@ -429,13 +430,24 @@ function applyFilters() {
   }
 }
 
+function resultBadgeClass(resultStr, isLeague) {
+  if (isLeague || resultStr === '5-0') return 'league-res';
+  const m = /^(\d+)/.exec(String(resultStr || '').trim());
+  if (m && Number(m[1]) <= 8) return 'top8';
+  return '';
+}
+
 function renderDeckSidebar() {
   deckCountLine.textContent = `${filteredDecks.length} deck${filteredDecks.length === 1 ? '' : 's'} nos últimos 30 dias`;
   deckListEl.innerHTML = filteredDecks
     .map((d) => {
       const isLeague = /league/i.test(d.event);
-      const evShort = isLeague ? 'League 5-0' : d.event.replace(/^Modern\s+/i, '');
+      const evShort = isLeague ? 'League' : d.event.replace(/^Modern\s+/i, '');
       const badgeCls = isLeague ? 'league' : 'challenge';
+      const resTxt = String(d.result || (isLeague ? '5-0' : '')).trim();
+      const resHtml = resTxt
+        ? `<span class="result-badge ${resultBadgeClass(resTxt, isLeague)}">${escapeHtml(resTxt)}</span>`
+        : '';
       const activeCls = d.id === selectedDeckId ? 'active' : '';
       return `
         <button class="deck-item ${activeCls}" data-id="${escapeHtml(d.id)}" role="option" aria-selected="${d.id === selectedDeckId}">
@@ -447,7 +459,10 @@ function renderDeckSidebar() {
             <span class="deck-item-date">${escapeHtml(d.date_br.slice(0, 5))}</span>
           </div>
           <div class="deck-item-bottom">
-            <span class="event-badge ${badgeCls}">${escapeHtml(evShort)}</span>
+            <span class="deck-item-meta">
+              <span class="event-badge ${badgeCls}">${escapeHtml(evShort)}</span>
+              ${resHtml}
+            </span>
             <span class="deck-item-player">${escapeHtml(d.player)}</span>
           </div>
         </button>
@@ -500,6 +515,15 @@ async function selectDeck(deckId, opts = {}) {
     <span>·</span>
     <span>${escapeHtml(deck.date_br)}</span>
   `;
+
+  const resTxt = String(deck.result || (isLeague ? '5-0' : '')).trim();
+  if (deckResultRow && resTxt) {
+    deckResultRow.innerHTML = `<span class="result-badge ${resultBadgeClass(resTxt, isLeague)}">${escapeHtml(resTxt)}</span>`;
+    deckResultRow.classList.remove('hidden');
+  } else if (deckResultRow) {
+    deckResultRow.innerHTML = '';
+    deckResultRow.classList.add('hidden');
+  }
 
   renderStatsAndCurve(deck);
 
