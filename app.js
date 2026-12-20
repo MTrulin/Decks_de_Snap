@@ -15,10 +15,12 @@ const CATEGORY_LABELS = [
 const SCRYFALL_CACHE_KEY = 'snap_scryfall_cache_v1';
 const SCRYFALL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+const isMobileViewport = () => window.innerWidth <= 900;
+
 let allDecks = [];
 let filteredDecks = [];
 let selectedDeckId = null;
-let currentView = localStorage.getItem('snap_view_mode') || 'visual';
+let currentView = isMobileViewport() ? 'table' : (localStorage.getItem('snap_view_mode') || 'visual');
 let activeEventFilter = 'all';
 let searchTerm = '';
 let scryfallCache = loadScryfallCache();
@@ -26,6 +28,8 @@ let modalCardData = null;
 let modalFaceIdx = 0;
 
 // DOM elements
+const layoutEl = document.querySelector('.layout');
+const mobileBackBtn = document.getElementById('mobileBackBtn');
 const syncBadge = document.getElementById('syncBadge');
 const refreshBtn = document.getElementById('refreshBtn');
 const searchInput = document.getElementById('searchInput');
@@ -300,8 +304,8 @@ function applyFilters() {
   retryBtn.classList.remove('hidden');
 
   const stillVisible = filteredDecks.some((d) => d.id === selectedDeckId);
-  if (!stillVisible) {
-    selectDeck(filteredDecks[0].id);
+  if (!stillVisible && !isMobileViewport()) {
+    selectDeck(filteredDecks[0].id, { openMobile: false });
   }
 }
 
@@ -316,13 +320,15 @@ function renderDeckSidebar() {
       return `
         <button class="deck-item ${activeCls}" data-id="${escapeHtml(d.id)}" role="option" aria-selected="${d.id === selectedDeckId}">
           <div class="deck-item-top">
-            <span class="deck-item-arch">${escapeHtml(d.archetype)}</span>
+            <span class="deck-item-arch">
+              <span class="mana-pips">${renderPipsHtml(d.colors)}</span>
+              ${escapeHtml(d.archetype)}
+            </span>
             <span class="deck-item-date">${escapeHtml(d.date_br.slice(0, 5))}</span>
           </div>
           <div class="deck-item-bottom">
-            <span class="mana-pips">${renderPipsHtml(d.colors)}</span>
-            <span class="deck-item-player">${escapeHtml(d.player)}</span>
             <span class="event-badge ${badgeCls}">${escapeHtml(evShort)}</span>
+            <span class="deck-item-player">${escapeHtml(d.player)}</span>
           </div>
         </button>
       `;
@@ -330,15 +336,32 @@ function renderDeckSidebar() {
     .join('');
 
   deckListEl.querySelectorAll('.deck-item').forEach((btn) => {
-    btn.addEventListener('click', () => selectDeck(btn.dataset.id));
+    btn.addEventListener('click', () => selectDeck(btn.dataset.id, { openMobile: true, pushHistory: true }));
   });
 }
 
-async function selectDeck(deckId) {
+function showMobileDeckList(fromPopState = false) {
+  layoutEl.classList.remove('mobile-deck-open');
+  if (!fromPopState && window.location.hash) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+  window.scrollTo(0, 0);
+}
+
+async function selectDeck(deckId, opts = {}) {
   const deck = allDecks.find((d) => d.id === deckId);
   if (!deck) return;
   selectedDeckId = deck.id;
-  if (window.location.hash !== `#${deck.id}`) {
+
+  if (isMobileViewport() && opts.openMobile) {
+    layoutEl.classList.add('mobile-deck-open');
+    window.scrollTo(0, 0);
+    if (opts.pushHistory) {
+      history.pushState({ deckId: deck.id }, '', `#${deck.id}`);
+    } else if (window.location.hash !== `#${deck.id}`) {
+      history.replaceState({ deckId: deck.id }, '', `#${deck.id}`);
+    }
+  } else if (!isMobileViewport() && window.location.hash !== `#${deck.id}`) {
     history.replaceState(null, '', `#${deck.id}`);
   }
 
@@ -610,6 +633,7 @@ async function loadDecks() {
   errorState.classList.add('hidden');
   deckView.classList.add('hidden');
   syncBadge.textContent = 'Atualizando...';
+  deckCountLine.textContent = 'Carregando decks...';
 
   try {
     const resp = await fetch(SNAP_API_URL, { cache: 'no-store' });
@@ -630,15 +654,18 @@ async function loadDecks() {
     }
 
     const hashId = window.location.hash ? window.location.hash.slice(1) : '';
-    if (hashId && allDecks.some((d) => d.id === hashId)) {
-      selectedDeckId = hashId;
-    } else {
-      selectedDeckId = allDecks[0].id;
-    }
+    const hasHashDeck = Boolean(hashId && allDecks.some((d) => d.id === hashId));
+    selectedDeckId = hasHashDeck ? hashId : allDecks[0].id;
 
     applyFilters();
-    if (selectedDeckId && filteredDecks.some((d) => d.id === selectedDeckId)) {
-      await selectDeck(selectedDeckId);
+    if (isMobileViewport()) {
+      if (hasHashDeck) {
+        await selectDeck(selectedDeckId, { openMobile: true });
+      } else {
+        showMobileDeckList(true);
+      }
+    } else if (selectedDeckId && filteredDecks.some((d) => d.id === selectedDeckId)) {
+      await selectDeck(selectedDeckId, { openMobile: false });
     }
 
     // Pré-hidrata todas as cartas únicas dos demais decks em lote (apenas 1-2 chamadas /cards/collection)
@@ -651,22 +678,38 @@ async function loadDecks() {
   } catch (err) {
     loadingState.classList.add('hidden');
     syncBadge.textContent = 'Erro ao carregar';
+    deckCountLine.textContent = 'Erro ao carregar decks';
     errorMsg.textContent = `Não foi possível carregar os decks (${err.message}).`;
     errorState.classList.remove('hidden');
+    if (isMobileViewport()) layoutEl.classList.add('mobile-deck-open');
   }
 }
 
 // Event Listeners
 btnViewVisual.addEventListener('click', () => {
   currentView = 'visual';
-  localStorage.setItem('snap_view_mode', 'visual');
+  if (!isMobileViewport()) localStorage.setItem('snap_view_mode', 'visual');
   syncViewToggleUi();
 });
 
 btnViewTable.addEventListener('click', () => {
   currentView = 'table';
-  localStorage.setItem('snap_view_mode', 'table');
+  if (!isMobileViewport()) localStorage.setItem('snap_view_mode', 'table');
   syncViewToggleUi();
+});
+
+if (mobileBackBtn) {
+  mobileBackBtn.addEventListener('click', () => showMobileDeckList(false));
+}
+
+window.addEventListener('popstate', () => {
+  if (!isMobileViewport()) return;
+  const hashId = window.location.hash ? window.location.hash.slice(1) : '';
+  if (hashId && allDecks.some((d) => d.id === hashId)) {
+    selectDeck(hashId, { openMobile: true, pushHistory: false });
+  } else {
+    showMobileDeckList(true);
+  }
 });
 
 searchInput.addEventListener('input', (e) => {
